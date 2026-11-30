@@ -80,6 +80,10 @@
   .tag input{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:transparent;border:0;width:100%;text-align:center}
   .gap{font-size:13px;font-weight:700;color:var(--ok);text-align:center;margin-top:4px;line-height:1.3}
   .gap:empty{display:none}
+  .cpick{display:flex;gap:10px;justify-content:center;margin-top:6px}
+  .cdot{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #999;padding:0;cursor:pointer;opacity:.5;transition:transform .1s}
+  .cdot:hover{opacity:.85}
+  .cdot.on{opacity:1;box-shadow:0 0 0 3px var(--ink);transform:scale(1.15)}
   .row textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:0;resize:none;overflow:hidden;min-height:34px;line-height:1.55}
   .row textarea::placeholder{color:#9a94d6}
   .tinyth{font-size:11px;line-height:1.4;padding:0 6px;border:1px solid var(--ink-soft);border-radius:4px;background:var(--paper);color:var(--ink-soft);cursor:pointer}
@@ -199,6 +203,14 @@
 
   let cur=ymd(new Date());
 
+  /* ---------- text colours: लाल = time waste, काला = script, नीला = important ---------- */
+  const COLORS={red:'#d4121a',black:'#000000',blue:'#0a3dff'};
+  const CNAME={red:'लाल - टाइम वेस्ट',black:'काला - स्क्रिप्ट',blue:'नीला - ज़रूरी'};
+  const cpick=en=>'<div class="cpick">'+Object.keys(COLORS).map(c=>
+    `<button type="button" class="cdot${en.color===c?' on':''}" data-color="${c}" style="background:${COLORS[c]}" title="${CNAME[c]}" aria-label="${CNAME[c]}"></button>`
+  ).join('')+'</div>';
+  const ccss=en=>en.color&&COLORS[en.color]?COLORS[en.color]:'';
+
   function save(){
     try{ localStorage.setItem(KEY,JSON.stringify(db)); }
     catch(e){ alert('सेव नहीं हुआ: जगह भर गई है। "बैकअप डाउनलोड करो" करके पुरानी फोटो हटा दो।'); }
@@ -292,17 +304,17 @@
       if(en.type==='time'){
         const op=isOpen(en);
         return `<div class="row" data-id="${en.id}">
-          <div><div class="tag box"><input type="time" data-f="time" value="${esc(en.time)}" aria-label="Time"></div><div class="gap" data-gap></div></div>
-          <div><textarea data-f="text" rows="1" placeholder="अभी क्या कर रहा हूँ? ये वीडियो क्यों बना रहा हूँ? स्क्रिप्ट ऐसी क्यों लिखी?">${esc(en.text)}</textarea>
+          <div><div class="tag box"><input type="time" data-f="time" value="${esc(en.time)}" aria-label="Time"></div><div class="gap" data-gap></div>${cpick(en)}</div>
+          <div><textarea data-f="text" rows="1" style="color:${ccss(en)}" placeholder="अभी क्या कर रहा हूँ? ये वीडियो क्यों बना रहा हूँ? स्क्रिप्ट ऐसी क्यों लिखी?">${esc(en.text)}</textarea>
             <div class="vrow${op?'':' hide'}"><label class="vw">Views (व्यूज़):<textarea data-f="views" rows="1" placeholder="व्यूज़ या कुछ भी लिखो">${esc(en.views)}</textarea></label><button type="button" class="tinyth" data-addthumb title="इस वीडियो के नीचे थंबनेल जोड़ो">+ थंबनेल</button></div></div>
           <div class="acts"><button class="del" data-del aria-label="हटाओ">×</button><button type="button" class="tgl${op?' on':''}" data-tgl aria-label="${op?'Views बंद करो':'Views खोलो'}">${op?'▲':'▼'}</button></div></div>`;
       }
       return `<div class="row" data-id="${en.id}">
-        <div class="tag box">Thumbnail</div>
+        <div><div class="tag box">Thumbnail</div>${cpick(en)}</div>
         <div class="thumbcol">
           ${en.img?`<img class="thumbimg" src="${en.img}" alt="थंबनेल">`:''}
           <label class="pick"><input type="file" accept="image/*" data-img>${en.img?'फोटो बदलो':'+ थंबनेल की फोटो लगाओ'}</label>
-          <textarea data-f="text" rows="1" placeholder="इस वीडियो का थंबनेल ऐसा क्यों बनाया? क्या सोचकर बनाया? (टेक्स्ट, रंग, चेहरा, और क्यों)">${esc(en.text)}</textarea>
+          <textarea data-f="text" rows="1" style="color:${ccss(en)}" placeholder="इस वीडियो का थंबनेल ऐसा क्यों बनाया? क्या सोचकर बनाया? (टेक्स्ट, रंग, चेहरा, और क्यों)">${esc(en.text)}</textarea>
         </div>
         <button class="del" data-del aria-label="हटाओ">×</button></div>`;
     }).join('');
@@ -317,6 +329,15 @@
     if(f==='time')updateGaps();
   });
   $('entries').addEventListener('click',e=>{
+    if(e.target.dataset.color){
+      const row=e.target.closest('.row');
+      const en=day().entries.find(x=>x.id===row.dataset.id); if(!en)return;
+      const c=e.target.dataset.color;
+      en.color = en.color===c ? '' : c; /* उसी रंग पर दोबारा दबाओ तो रंग हट जाएगा */
+      row.querySelectorAll('.cdot').forEach(b=>b.classList.toggle('on',b.dataset.color===en.color));
+      const ta=row.querySelector('textarea[data-f="text"]'); if(ta)ta.style.color=ccss(en);
+      save(); return;
+    }
     if(e.target.hasAttribute('data-tgl')){
       const en=day().entries.find(x=>x.id===e.target.closest('.row').dataset.id); if(!en)return;
       en.open=!isOpen(en); save(); renderEntries(); return;
@@ -397,7 +418,7 @@
     keys.forEach(k=>db.days[k].entries.forEach(e=>{const v=vnum(e.views);if(e.type==='time'&&v>bv){bv=v;bid=e.id}}));
     $('all').innerHTML=keys.map(k=>{
       const d=db.days[k], rows=d.entries.map(e=>{
-        if(e.type==='time') return `<div class="sub">${fmt12(e.time)} - ${esc((e.text||'(खाली)').slice(0,110))}${(e.text||'').length>110?'...':''} <b>${e.views?'| '+esc(e.views):''}</b> ${e.id===bid?'<span class="best">सबसे ज़्यादा व्यूज़</span>':''}</div>`;
+        if(e.type==='time') return `<div class="sub"${ccss(e)?' style="color:'+ccss(e)+'"':''}>${fmt12(e.time)} - ${esc((e.text||'(खाली)').slice(0,110))}${(e.text||'').length>110?'...':''} <b>${e.views?'| '+esc(e.views):''}</b> ${e.id===bid?'<span class="best">सबसे ज़्यादा व्यूज़</span>':''}</div>`;
         if(e.type==='line') return '<div class="sub" style="border-top:3px solid #ff3b1f;margin:4px 0"></div>';
         return `<div class="sub">थंबनेल: ${esc((e.text||'(खाली)').slice(0,110))}</div>`;
       }).join('');
