@@ -232,27 +232,28 @@
 
   /* ---------- time gap (पिछले Time से कितना समय हुआ) ---------- */
   function toMin(t){ const p=String(t||'').split(':'); if(p.length<2)return null; const h=+p[0],m=+p[1]; return (isNaN(h)||isNaN(m))?null:h*60+m; }
-  function gapText(prev,now){
+  function gapText(prev,now,color){
     const a=toMin(prev), b=toMin(now);
     if(a==null||b==null)return '';
     let d=b-a; if(d<0)d+=1440; /* रात 12 बजे के बाद का केस */
     const h=Math.floor(d/60), m=d%60;
     let s=h? h+' घंटा'+(m?' '+m+' मिनट':'') : m+' मिनट';
-    return '⏱ पिछले टाइम से '+s;
+    return (color==='red'?'⏱ टाइम वेस्ट: ':'⏱ पिछले टाइम से ')+s;
   }
   function updateGaps(){
     const list=day().entries; let prev=null;
     list.forEach(en=>{
       if(en.type!=='time')return;
       const el=$('entries').querySelector('.row[data-id="'+en.id+'"] [data-gap]');
-      if(el) el.textContent = prev ? gapText(prev,en.time) : '';
+      if(el){ el.textContent = prev ? gapText(prev,en.time,en.color) : ''; el.style.color = ccss(en); }
       prev=en.time;
     });
   }
 
   /* ---------- रंग-वार समय का हिसाब ----------
-     किसी Time एंट्री का समय = उससे अगली Time एंट्री तक का फ़र्क।
-     उस एंट्री का जो रंग है (लाल/काला/नीला) उसी में यह समय जुड़ता है। */
+     किसी Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क।
+     (जैसे रील देखी, फिर Time दबाकर "टाइम वेस्ट किया" लिखा, तो पिछली एंट्री से अब तक का समय वेस्ट गिना जाएगा)
+     इस एंट्री का जो रंग है (लाल/काला/नीला) उसी में यह समय जुड़ता है। */
   function fmtDur(m){
     if(!m)return '0 मिनट';
     const h=Math.floor(m/60), r=m%60;
@@ -261,8 +262,8 @@
   function durs(d){
     const t={red:0,black:0,blue:0,none:0};
     const tl=((d&&d.entries)||[]).filter(e=>e.type==='time');
-    for(let i=0;i<tl.length-1;i++){
-      const a=toMin(tl[i].time), b=toMin(tl[i+1].time);
+    for(let i=1;i<tl.length;i++){
+      const a=toMin(tl[i-1].time), b=toMin(tl[i].time);
       if(a==null||b==null)continue;
       let x=b-a; if(x<0)x+=1440;
       t[COLORS[tl[i].color]?tl[i].color:'none']+=x;
@@ -295,7 +296,7 @@
     h+=redDays.length
       ? redDays.map(([k,m])=>`<div class="mrow" style="color:${COLORS.red}"><span>${pretty(k)}</span><span>${fmtDur(m)}</span></div>`).join('')
       : '<div class="empty">इस महीने अभी कोई लाल एंट्री नहीं है।</div>';
-    h+='<div class="mnote">हर Time एंट्री का समय = उससे अगली Time एंट्री तक का फ़र्क। दिन की आख़िरी एंट्री तब तक नहीं गिनी जाती जब तक उसके बाद दूसरी Time एंट्री न हो। ऊपर ‹ › से महीना बदलो।</div>';
+    h+='<div class="mnote">हर Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क। दिन की पहली Time एंट्री गिनती में नहीं आती, क्योंकि उससे पहले कोई एंट्री नहीं होती। ऊपर ‹ › से महीना बदलो।</div>';
     $('month').innerHTML=h;
   }
   function refreshStats(){ renderLegend(); if($('month').classList.contains('open'))renderMonth(); }
@@ -399,7 +400,7 @@
       en.color = en.color===c ? '' : c; /* उसी रंग पर दोबारा दबाओ तो रंग हट जाएगा */
       row.querySelectorAll('.cdot').forEach(b=>b.classList.toggle('on',b.dataset.color===en.color));
       const ta=row.querySelector('textarea[data-f="text"]'); if(ta)ta.style.color=ccss(en);
-      save(); refreshStats(); return;
+      save(); updateGaps(); refreshStats(); return;
     }
     if(e.target.hasAttribute('data-tgl')){
       const en=day().entries.find(x=>x.id===e.target.closest('.row').dataset.id); if(!en)return;
