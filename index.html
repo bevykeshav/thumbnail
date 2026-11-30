@@ -78,6 +78,8 @@
   .row+.row{border-top:1.5px dashed var(--line)}
   .tag{padding:2px 8px;text-align:center;font-weight:700;background:var(--paper)}
   .tag input{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:transparent;border:0;width:100%;text-align:center}
+  .gap{font-size:13px;font-weight:700;color:var(--ok);text-align:center;margin-top:4px;line-height:1.3}
+  .gap:empty{display:none}
   .row textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:0;resize:none;overflow:hidden;min-height:34px;line-height:1.55}
   .row textarea::placeholder{color:#9a94d6}
   .tinyth{font-size:11px;line-height:1.4;padding:0 6px;border:1px solid var(--ink-soft);border-radius:4px;background:var(--paper);color:var(--ink-soft);cursor:pointer}
@@ -204,6 +206,26 @@
   function day(k=cur){ return db.days[k]||(db.days[k]={title:'',views:'',result:'',entries:[]}); }
   function grow(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; }
 
+  /* ---------- time gap (पिछले Time से कितना समय हुआ) ---------- */
+  function toMin(t){ const p=String(t||'').split(':'); if(p.length<2)return null; const h=+p[0],m=+p[1]; return (isNaN(h)||isNaN(m))?null:h*60+m; }
+  function gapText(prev,now){
+    const a=toMin(prev), b=toMin(now);
+    if(a==null||b==null)return '';
+    let d=b-a; if(d<0)d+=1440; /* रात 12 बजे के बाद का केस */
+    const h=Math.floor(d/60), m=d%60;
+    let s=h? h+' घंटा'+(m?' '+m+' मिनट':'') : m+' मिनट';
+    return '⏱ पिछले टाइम से '+s;
+  }
+  function updateGaps(){
+    const list=day().entries; let prev=null;
+    list.forEach(en=>{
+      if(en.type!=='time')return;
+      const el=$('entries').querySelector('.row[data-id="'+en.id+'"] [data-gap]');
+      if(el) el.textContent = prev ? gapText(prev,en.time) : '';
+      prev=en.time;
+    });
+  }
+
   /* ---------- header ---------- */
   function renderHead(){
     $('dateText').textContent=pretty(cur);
@@ -270,7 +292,7 @@
       if(en.type==='time'){
         const op=isOpen(en);
         return `<div class="row" data-id="${en.id}">
-          <div class="tag box"><input type="time" data-f="time" value="${esc(en.time)}" aria-label="Time"></div>
+          <div><div class="tag box"><input type="time" data-f="time" value="${esc(en.time)}" aria-label="Time"></div><div class="gap" data-gap></div></div>
           <div><textarea data-f="text" rows="1" placeholder="अभी क्या कर रहा हूँ? ये वीडियो क्यों बना रहा हूँ? स्क्रिप्ट ऐसी क्यों लिखी?">${esc(en.text)}</textarea>
             <div class="vrow${op?'':' hide'}"><label class="vw">Views (व्यूज़):<textarea data-f="views" rows="1" placeholder="व्यूज़ या कुछ भी लिखो">${esc(en.views)}</textarea></label><button type="button" class="tinyth" data-addthumb title="इस वीडियो के नीचे थंबनेल जोड़ो">+ थंबनेल</button></div></div>
           <div class="acts"><button class="del" data-del aria-label="हटाओ">×</button><button type="button" class="tgl${op?' on':''}" data-tgl aria-label="${op?'Views बंद करो':'Views खोलो'}">${op?'▲':'▼'}</button></div></div>`;
@@ -285,12 +307,14 @@
         <button class="del" data-del aria-label="हटाओ">×</button></div>`;
     }).join('');
     $('entries').querySelectorAll('textarea').forEach(grow);
+    updateGaps();
   }
   $('entries').addEventListener('input',e=>{
     const row=e.target.closest('.row'); if(!row)return;
     const en=day().entries.find(x=>x.id===row.dataset.id); if(!en)return;
     const f=e.target.dataset.f; if(!f)return;
     en[f]=e.target.value; if(e.target.tagName==='TEXTAREA')grow(e.target); save();
+    if(f==='time')updateGaps();
   });
   $('entries').addEventListener('click',e=>{
     if(e.target.hasAttribute('data-tgl')){
