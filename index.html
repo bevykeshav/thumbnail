@@ -80,6 +80,15 @@
   .tag input{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:transparent;border:0;width:100%;text-align:center}
   .gap{font-size:13px;font-weight:700;color:var(--ok);text-align:center;margin-top:4px;line-height:1.3}
   .gap:empty{display:none}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 14px;margin-bottom:10px;font-size:15px}
+  .legend .lg{display:flex;gap:6px;align-items:center;font-weight:700}
+  .legend .lg i{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
+  #month{margin-top:14px;padding:10px 14px;display:none}
+  #month.open{display:block}
+  #month h3{margin:0 0 6px;font-size:19px}
+  .mrow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-weight:700}
+  .mrow+.mrow{border-top:1.5px dashed var(--line)}
+  .mnote{font-size:13px;color:var(--ink-soft);margin-top:8px;line-height:1.4}
   .cpick{display:flex;gap:10px;justify-content:center;margin-top:6px}
   .cdot{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #999;padding:0;cursor:pointer;opacity:.5;transition:transform .1s}
   .cdot:hover{opacity:.85}
@@ -164,14 +173,17 @@
     </div>
   </div>
 
+  <div class="legend box" id="legend"></div>
   <div class="entries box" id="entries"></div>
 
   <div class="tools">
     <button class="box" id="toggleAll">सारे वीडियो और व्यूज़</button>
+    <button class="box" id="toggleMonth">इस महीने का रंग-वार हिसाब</button>
     <button class="box" id="export">बैकअप डाउनलोड करो</button>
     <button class="box" id="importBtn">बैकअप वापस लाओ</button>
     <input type="file" id="importFile" accept="application/json" hidden>
   </div>
+  <div class="box" id="month"></div>
   <div class="box" id="all"></div>
 </div>
 
@@ -238,6 +250,56 @@
     });
   }
 
+  /* ---------- रंग-वार समय का हिसाब ----------
+     किसी Time एंट्री का समय = उससे अगली Time एंट्री तक का फ़र्क।
+     उस एंट्री का जो रंग है (लाल/काला/नीला) उसी में यह समय जुड़ता है। */
+  function fmtDur(m){
+    if(!m)return '0 मिनट';
+    const h=Math.floor(m/60), r=m%60;
+    return h ? h+' घंटा'+(r?' '+r+' मिनट':'') : r+' मिनट';
+  }
+  function durs(d){
+    const t={red:0,black:0,blue:0,none:0};
+    const tl=((d&&d.entries)||[]).filter(e=>e.type==='time');
+    for(let i=0;i<tl.length-1;i++){
+      const a=toMin(tl[i].time), b=toMin(tl[i+1].time);
+      if(a==null||b==null)continue;
+      let x=b-a; if(x<0)x+=1440;
+      t[COLORS[tl[i].color]?tl[i].color:'none']+=x;
+    }
+    return t;
+  }
+  function renderLegend(){
+    const t=durs(db.days[cur]);
+    const L=[['red','लाल = टाइम वेस्ट'],['black','काला = स्क्रिप्ट'],['blue','नीला = ज़रूरी']];
+    $('legend').innerHTML=L.map(([c,n])=>
+      `<span class="lg" style="color:${COLORS[c]}"><i style="background:${COLORS[c]}"></i>${n}: ${fmtDur(t[c])}</span>`
+    ).join('');
+  }
+  function renderMonth(){
+    const mk=cur.slice(0,7), d0=parse(cur);
+    const tot={red:0,black:0,blue:0,none:0}, redDays=[];
+    Object.keys(db.days).filter(k=>k.slice(0,7)===mk).sort().forEach(k=>{
+      const t=durs(db.days[k]);
+      Object.keys(tot).forEach(c=>tot[c]+=t[c]);
+      if(t.red)redDays.push([k,t.red]);
+    });
+    const all=tot.red+tot.black+tot.blue+tot.none;
+    const pc=v=>all?Math.round(v*100/all)+'%':'0%';
+    const L=[['red','लाल - टाइम वेस्ट'],['black','काला - स्क्रिप्ट'],['blue','नीला - ज़रूरी']];
+    let h=`<h3>${HMON[d0.getMonth()]} ${d0.getFullYear()} का रंग-वार हिसाब</h3>`;
+    h+=L.map(([c,n])=>`<div class="mrow" style="color:${COLORS[c]}"><span>${n}</span><span>${fmtDur(tot[c])} (${pc(tot[c])})</span></div>`).join('');
+    h+=`<div class="mrow"><span>बिना रंग वाली एंट्री</span><span>${fmtDur(tot.none)} (${pc(tot.none)})</span></div>`;
+    h+=`<div class="mrow"><span>कुल गिना गया समय</span><span>${fmtDur(all)}</span></div>`;
+    h+=`<h3 style="margin-top:14px;color:${COLORS.red}">दिन-वार टाइम वेस्ट</h3>`;
+    h+=redDays.length
+      ? redDays.map(([k,m])=>`<div class="mrow" style="color:${COLORS.red}"><span>${pretty(k)}</span><span>${fmtDur(m)}</span></div>`).join('')
+      : '<div class="empty">इस महीने अभी कोई लाल एंट्री नहीं है।</div>';
+    h+='<div class="mnote">हर Time एंट्री का समय = उससे अगली Time एंट्री तक का फ़र्क। दिन की आख़िरी एंट्री तब तक नहीं गिनी जाती जब तक उसके बाद दूसरी Time एंट्री न हो। ऊपर ‹ › से महीना बदलो।</div>';
+    $('month').innerHTML=h;
+  }
+  function refreshStats(){ renderLegend(); if($('month').classList.contains('open'))renderMonth(); }
+
   /* ---------- header ---------- */
   function renderHead(){
     $('dateText').textContent=pretty(cur);
@@ -293,6 +355,7 @@
   /* ---------- entries ---------- */
   function renderEntries(){
     const list=day().entries;
+    refreshStats();
     if(!list.length){
       $('entries').innerHTML='<div class="empty">अभी कुछ नहीं लिखा है। ऊपर <b>Time</b> दबाओ और लिखो अभी क्या कर रहे हो और ये वीडियो क्यों बना रहे हो। फिर <b>Thumbnail</b> दबाओ और लिखो कि थंबनेल ऐसा क्यों बनाया।</div>';
       return;
@@ -326,7 +389,7 @@
     const en=day().entries.find(x=>x.id===row.dataset.id); if(!en)return;
     const f=e.target.dataset.f; if(!f)return;
     en[f]=e.target.value; if(e.target.tagName==='TEXTAREA')grow(e.target); save();
-    if(f==='time')updateGaps();
+    if(f==='time'){ updateGaps(); refreshStats(); }
   });
   $('entries').addEventListener('click',e=>{
     if(e.target.dataset.color){
@@ -336,7 +399,7 @@
       en.color = en.color===c ? '' : c; /* उसी रंग पर दोबारा दबाओ तो रंग हट जाएगा */
       row.querySelectorAll('.cdot').forEach(b=>b.classList.toggle('on',b.dataset.color===en.color));
       const ta=row.querySelector('textarea[data-f="text"]'); if(ta)ta.style.color=ccss(en);
-      save(); return;
+      save(); refreshStats(); return;
     }
     if(e.target.hasAttribute('data-tgl')){
       const en=day().entries.find(x=>x.id===e.target.closest('.row').dataset.id); if(!en)return;
@@ -427,6 +490,7 @@
   }
   $('all').addEventListener('click',e=>{ const v=e.target.closest('.vid'); if(v){ go(v.dataset.k); window.scrollTo({top:0,behavior:'smooth'}); } });
   $('toggleAll').onclick=()=>{ $('all').classList.toggle('open'); if($('all').classList.contains('open'))renderAll(); };
+  $('toggleMonth').onclick=()=>{ $('month').classList.toggle('open'); if($('month').classList.contains('open'))renderMonth(); };
 
   /* ---------- backup ---------- */
   $('export').onclick=()=>{
