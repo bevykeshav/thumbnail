@@ -78,7 +78,7 @@
   .row+.row{border-top:1.5px dashed var(--line)}
   .tag{padding:2px 8px;text-align:center;font-weight:700;background:var(--paper)}
   .tag input{font:inherit;font-size:16px;font-weight:700;color:var(--ink);background:transparent;border:0;width:100%;text-align:center}
-  .gap{font-size:13px;font-weight:700;color:var(--ok);text-align:center;margin-top:4px;line-height:1.3}
+  .gap{font-size:13px;font-weight:700;color:var(--ink-soft);text-align:center;margin-top:4px;line-height:1.3}
   .gap:empty{display:none}
   .legend{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 14px;margin-bottom:10px;font-size:15px}
   .legend .lg{display:flex;gap:6px;align-items:center;font-weight:700}
@@ -92,6 +92,36 @@
   .syncstat{font-size:13px;margin-top:3px;cursor:pointer;color:var(--ink-soft);font-weight:700;user-select:none}
   .syncstat.ok{color:var(--ok)}
   .syncstat.err{color:var(--warn)}
+  .dchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  .dchip{border:1.5px solid var(--ink);border-radius:16px;padding:3px 12px;background:var(--paper);font-size:15px;cursor:pointer}
+  .dchip.on{background:var(--ink);color:#fff}
+  .dcustom{font-size:14px;margin:4px 0 8px;color:var(--ink-soft)}
+  .dcustom input{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:0;border-bottom:1.5px solid var(--ink)}
+  .dcustom.on{color:var(--ink);font-weight:700}
+  .dtotal{margin:6px 0;font-size:16px}
+  .dcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+  .dcard{border:2px solid;border-radius:10px;padding:6px 10px;cursor:pointer;background:var(--paper);line-height:1.35}
+  .dcard.on{background:#f1efff;box-shadow:0 0 0 3px currentColor}
+  .dcard .dn{font-weight:700;font-size:15px}
+  .dcard .dn small{font-weight:400;opacity:.8}
+  .dcard b{display:block;font-size:19px}
+  .dcard .ds{font-size:13px;opacity:.85}
+  .dstack{display:flex;height:18px;border-radius:9px;overflow:hidden;border:1.5px solid var(--ink);margin:6px 0 4px;background:#eee}
+  .dstack i{display:block;height:100%}
+  #month h3.dsec{margin:16px 0 4px;font-size:17px}
+  #month h3.dsec small{font-weight:400;font-size:12px;color:var(--ink-soft)}
+  .drow{display:grid;grid-template-columns:70px 1fr 110px;gap:8px;align-items:center;padding:3px 0;cursor:pointer;font-size:15px}
+  .drow:hover{background:#f1efff}
+  .drow .dt{text-align:right;font-weight:700;font-size:14px}
+  .dbar{display:flex;height:16px;background:#eee;border-radius:4px;overflow:hidden}
+  .dbar i{display:block;height:100%}
+  .dday{font-weight:700;margin-top:12px;padding-top:4px}
+  .dday small{font-weight:400;color:var(--ink-soft)}
+  .ditem{border-left:5px solid;padding:3px 0 5px 10px;margin:5px 0;border-top:1.5px dashed var(--line)}
+  .dtop{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;font-size:15px}
+  .dtop em{font-style:normal;font-size:13px;opacity:.85;margin-left:auto}
+  .dtxt{white-space:pre-wrap;word-break:break-word;color:#222;font-size:16px}
+  .dnone{color:#999}
   .cpick{display:flex;gap:10px;justify-content:center;margin-top:6px}
   .cdot{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #999;padding:0;cursor:pointer;opacity:.5;transition:transform .1s}
   .cdot:hover{opacity:.85}
@@ -188,6 +218,10 @@
     #month,#all{padding:10px}
     .mrow{flex-wrap:wrap}
     .vid{grid-template-columns:100px 1fr}
+    .dcards{grid-template-columns:1fr 1fr}
+    .drow{grid-template-columns:52px 1fr 84px;font-size:14px}
+    .dchip{padding:6px 12px;font-size:15px}
+    .dcustom input{font-size:16px}
   }
   @media (prefers-reduced-motion:no-preference){ .row{animation:in .2s ease-out} @keyframes in{from{opacity:0;transform:translateY(-4px)}} }
 </style>
@@ -224,13 +258,13 @@
 
   <div class="tools">
     <button class="box" id="toggleAll">सारे वीडियो और व्यूज़</button>
-    <button class="box" id="toggleMonth">इस महीने का रंग-वार हिसाब</button>
+    <button class="box" id="toggleMonth">📊 डैशबोर्ड दिखाओ / छुपाओ</button>
     <button class="box" id="sheetBtn">Google Sheet जोड़ो / बदलो</button>
     <button class="box" id="export">बैकअप डाउनलोड करो</button>
     <button class="box" id="importBtn">बैकअप वापस लाओ</button>
     <input type="file" id="importFile" accept="application/json" hidden>
   </div>
-  <div class="box" id="month"></div>
+  <div class="box open" id="month"></div>
   <div class="box" id="all"></div>
 </div>
 
@@ -263,8 +297,8 @@
   let cur=ymd(new Date());
 
   /* ---------- text colours: लाल = time waste, काला = script, नीला = important ---------- */
-  const COLORS={red:'#d4121a',black:'#000000',blue:'#0a3dff'};
-  const CNAME={red:'लाल - टाइम वेस्ट',black:'काला - स्क्रिप्ट',blue:'नीला - ज़रूरी'};
+  const COLORS={red:'#d4121a',black:'#000000',blue:'#0a3dff',green:'#0d8a2e'};
+  const CNAME={red:'लाल - टाइम वेस्ट',black:'काला - स्क्रिप्ट',blue:'नीला - ज़रूरी',green:'हरा - रोज़ का काम'};
   const cpick=en=>'<div class="cpick">'+Object.keys(COLORS).map(c=>
     `<button type="button" class="cdot${en.color===c?' on':''}" data-color="${c}" style="background:${COLORS[c]}" title="${CNAME[c]}" aria-label="${CNAME[c]}"></button>`
   ).join('')+'</div>';
@@ -314,7 +348,7 @@
     let d=b-a; if(d<0)d+=1440; /* रात 12 बजे के बाद का केस */
     const h=Math.floor(d/60), m=d%60;
     let s=h? h+' घंटा'+(m?' '+m+' मिनट':'') : m+' मिनट';
-    const lbl={red:'⏱ टाइम वेस्ट: ',black:'⏱ स्क्रिप्ट: ',blue:'⏱ ज़रूरी: '}[color]||'⏱ पिछले टाइम से ';
+    const lbl={red:'⏱ टाइम वेस्ट: ',black:'⏱ स्क्रिप्ट: ',blue:'⏱ ज़रूरी: ',green:'⏱ रोज़ का काम: '}[color]||'⏱ पिछले टाइम से ';
     return lbl+s;
   }
   function updateGaps(){
@@ -337,7 +371,7 @@
     return h ? h+' घंटा'+(r?' '+r+' मिनट':'') : r+' मिनट';
   }
   function durs(d){
-    const t={red:0,black:0,blue:0,none:0};
+    const t={red:0,black:0,blue:0,green:0,none:0};
     const tl=((d&&d.entries)||[]).filter(e=>e.type==='time');
     for(let i=1;i<tl.length;i++){
       const a=toMin(tl[i-1].time), b=toMin(tl[i].time);
@@ -349,31 +383,95 @@
   }
   function renderLegend(){
     const t=durs(db.days[cur]);
-    const L=[['red','लाल = टाइम वेस्ट'],['black','काला = स्क्रिप्ट'],['blue','नीला = ज़रूरी']];
+    const L=[['red','लाल = टाइम वेस्ट'],['black','काला = स्क्रिप्ट'],['blue','नीला = ज़रूरी'],['green','हरा = रोज़ का काम']];
     $('legend').innerHTML=L.map(([c,n])=>
       `<span class="lg" style="color:${COLORS[c]}"><i style="background:${COLORS[c]}"></i>${n}: ${fmtDur(t[c])}</span>`
     ).join('');
   }
-  function renderMonth(){
-    const mk=cur.slice(0,7), d0=parse(cur);
-    const tot={red:0,black:0,blue:0,none:0}, redDays=[];
-    Object.keys(db.days).filter(k=>k.slice(0,7)===mk).sort().forEach(k=>{
-      const t=durs(db.days[k]);
-      Object.keys(tot).forEach(c=>tot[c]+=t[c]);
-      if(t.red)redDays.push([k,t.red]);
+  /* ---------- डैशबोर्ड: रंग-वार कितना समय गया + क्या-क्या किया ---------- */
+  let dRange='month', dFrom='', dTo='', dFilter='all';
+  const CL=[['red','लाल','टाइम वेस्ट'],['black','काला','स्क्रिप्ट'],['blue','नीला','ज़रूरी'],['green','हरा','रोज़ का काम'],['none','बिना रंग','रंग नहीं चुना']];
+  const dcol=c=>c==='none'?'#8a8a9a':(COLORS[c]||'#8a8a9a');
+  const shortDay=k=>{const d=parse(k);return d.getDate()+' '+MON[d.getMonth()]};
+  function inRange(k){
+    const today=ymd(new Date());
+    if(dRange==='today')return k===today;
+    if(dRange==='7'){const d=parse(today);d.setDate(d.getDate()-6);return k>=ymd(d)&&k<=today;}
+    if(dRange==='month')return k.slice(0,7)===today.slice(0,7);
+    if(dRange==='prev'){const d=parse(today);d.setDate(1);d.setMonth(d.getMonth()-1);return k.slice(0,7)===ymd(d).slice(0,7);}
+    if(dRange==='custom')return (!dFrom||k>=dFrom)&&(!dTo||k<=dTo);
+    return true;
+  }
+  function dashData(){
+    const z=()=>({red:0,black:0,blue:0,green:0,none:0});
+    const tot=z(), cnt=z(), perDay=[], items=[];
+    Object.keys(db.days).filter(inRange).sort().forEach(k=>{
+      const tl=((db.days[k].entries)||[]).filter(e=>e.type==='time');
+      if(!tl.length)return;
+      const pd=z(); pd.k=k;
+      tl.forEach((e,i)=>{
+        const c=COLORS[e.color]?e.color:'none';
+        let m=null, from=null;
+        if(i>0){ const a=toMin(tl[i-1].time), b=toMin(e.time); if(a!=null&&b!=null){ m=b-a; if(m<0)m+=1440; from=tl[i-1].time; } }
+        if(m!=null){ tot[c]+=m; cnt[c]++; pd[c]+=m; }
+        items.push({k:k,c:c,m:m,from:from,to:e.time,text:e.text||''});
+      });
+      perDay.push(pd);
     });
-    const all=tot.red+tot.black+tot.blue+tot.none;
+    return {tot:tot,cnt:cnt,perDay:perDay,items:items};
+  }
+  function renderMonth(){
+    const D=dashData(), tot=D.tot;
+    const all=tot.red+tot.black+tot.blue+tot.green+tot.none;
     const pc=v=>all?Math.round(v*100/all)+'%':'0%';
-    const L=[['red','लाल - टाइम वेस्ट'],['black','काला - स्क्रिप्ट'],['blue','नीला - ज़रूरी']];
-    let h=`<h3>${HMON[d0.getMonth()]} ${d0.getFullYear()} का रंग-वार हिसाब</h3>`;
-    h+=L.map(([c,n])=>`<div class="mrow" style="color:${COLORS[c]}"><span>${n}</span><span>${fmtDur(tot[c])} (${pc(tot[c])})</span></div>`).join('');
-    h+=`<div class="mrow"><span>बिना रंग वाली एंट्री</span><span>${fmtDur(tot.none)} (${pc(tot.none)})</span></div>`;
-    h+=`<div class="mrow"><span>कुल गिना गया समय</span><span>${fmtDur(all)}</span></div>`;
-    h+=`<h3 style="margin-top:14px;color:${COLORS.red}">दिन-वार टाइम वेस्ट</h3>`;
-    h+=redDays.length
-      ? redDays.map(([k,m])=>`<div class="mrow" style="color:${COLORS.red}"><span>${pretty(k)}</span><span>${fmtDur(m)}</span></div>`).join('')
-      : '<div class="empty">इस महीने अभी कोई लाल एंट्री नहीं है।</div>';
-    h+='<div class="mnote">हर Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क। दिन की पहली Time एंट्री गिनती में नहीं आती, क्योंकि उससे पहले कोई एंट्री नहीं होती। ऊपर ‹ › से महीना बदलो।</div>';
+    const R=[['today','आज'],['7','पिछले 7 दिन'],['month','इस महीने'],['prev','पिछला महीना'],['all','सारा समय']];
+    let h='<h3>📊 डैशबोर्ड - कितना समय किसमें गया</h3>';
+    h+='<div class="dchips">'+R.map(r=>`<button type="button" class="dchip${dRange===r[0]?' on':''}" data-dr="${r[0]}">${r[1]}</button>`).join('')+'</div>';
+    h+=`<div class="dcustom${dRange==='custom'?' on':''}">या तारीख चुनो: <input type="date" id="dFrom" value="${dFrom}" aria-label="से"> से <input type="date" id="dTo" value="${dTo}" aria-label="तक"> तक</div>`;
+    h+=`<div class="dtotal">कुल गिना गया समय: <b>${fmtDur(all)}</b> &nbsp;·&nbsp; ${D.perDay.length} दिन</div>`;
+    h+='<div class="dcards">'+CL.map(([c,n,sub])=>
+      `<div class="dcard${dFilter===c?' on':''}" data-df="${c}" style="border-color:${dcol(c)};color:${dcol(c)}"><div class="dn">${n} <small>${sub}</small></div><b>${fmtDur(tot[c])}</b><div class="ds">${pc(tot[c])} · ${D.cnt[c]} बार</div></div>`
+    ).join('')+'</div>';
+    h+='<div class="dstack" title="रंग-वार हिस्सा">'+(all?CL.filter(x=>tot[x[0]]>0).map(x=>`<i style="width:${tot[x[0]]*100/all}%;background:${dcol(x[0])}" title="${x[1]} ${fmtDur(tot[x[0]])}"></i>`).join(''):'')+'</div>';
+
+    /* दिन-वार */
+    h+='<h3 class="dsec">दिन-वार <small>(दिन पर दबाओ तो वह दिन खुलेगा)</small></h3>';
+    if(!D.perDay.length){ h+='<div class="empty">इस समय में कोई Time एंट्री नहीं है।</div>'; }
+    else{
+      const days=D.perDay.slice().reverse().slice(0,45);
+      const sum=d=>d.red+d.black+d.blue+d.green+d.none;
+      const mx=Math.max.apply(null,days.map(sum))||1;
+      h+=days.map(d=>{
+        const t=sum(d);
+        const seg=CL.filter(x=>d[x[0]]>0).map(x=>`<i style="width:${d[x[0]]*100/mx}%;background:${dcol(x[0])}" title="${x[1]} ${fmtDur(d[x[0]])}"></i>`).join('');
+        return `<div class="drow" data-day="${d.k}"><span>${shortDay(d.k)}</span><div class="dbar">${seg}</div><span class="dt">${fmtDur(t)}</span></div>`;
+      }).join('');
+      if(D.perDay.length>45)h+='<div class="mnote">सिर्फ़ आख़िरी 45 दिन दिखाए हैं। पुराने देखने के लिए ऊपर तारीख चुनो।</div>';
+    }
+
+    /* क्या-क्या किया (रंग-वार अलग) */
+    h+='<h3 class="dsec">क्या-क्या किया</h3>';
+    h+='<div class="dchips">'+[['all','सब']].concat(CL.map(x=>[x[0],x[1]])).map(r=>`<button type="button" class="dchip${dFilter===r[0]?' on':''}" data-df="${r[0]}"${r[0]!=='all'?` style="border-color:${dcol(r[0])}"`:''}>${r[1]}</button>`).join('')+'</div>';
+    let list=D.items.filter(it=>dFilter==='all'||it.c===dFilter);
+    if(!list.length){ h+='<div class="empty">इस रंग की कोई एंट्री नहीं मिली।</div>'; }
+    else{
+      const total=list.reduce((a,it)=>a+(it.m||0),0);
+      if(dFilter!=='all')h+=`<div class="dtotal" style="color:${dcol(dFilter)}">इस रंग का कुल समय: <b>${fmtDur(total)}</b> · ${list.length} एंट्री</div>`;
+      const byDay={}; list.forEach(it=>(byDay[it.k]=byDay[it.k]||[]).push(it));
+      let shown=0, cut=0;
+      Object.keys(byDay).sort().reverse().forEach(k=>{
+        if(shown>=300){ cut+=byDay[k].length; return; }
+        const dt=byDay[k].reduce((a,it)=>a+(it.m||0),0);
+        h+=`<div class="dday">${pretty(k)} <small>${fmtDur(dt)}</small></div>`;
+        byDay[k].forEach(it=>{
+          shown++;
+          const c=dcol(it.c), nm=(CL.find(x=>x[0]===it.c)||[])[1]||'';
+          h+=`<div class="ditem" style="border-left-color:${c}"><div class="dtop" style="color:${c}"><b>${it.m==null?'दिन की शुरुआत':fmtDur(it.m)}</b><span>${it.from?fmt12(it.from)+' → ':''}${fmt12(it.to)}</span><em>${nm}</em></div><div class="dtxt">${esc(it.text)||'<span class="dnone">(कुछ नहीं लिखा)</span>'}</div></div>`;
+        });
+      });
+      if(cut)h+=`<div class="mnote">${cut} पुरानी एंट्री छिपी हैं। तारीख चुनकर देखो।</div>`;
+    }
+    h+='<div class="mnote">हर Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क। दिन की पहली Time एंट्री का समय नहीं गिना जाता। ऊपर के रंग वाले डिब्बे पर दबाओ तो नीचे सिर्फ़ उसी रंग की एंट्री दिखेंगी।</div>';
     $('month').innerHTML=h;
   }
   function refreshStats(){ renderLegend(); if($('month').classList.contains('open'))renderMonth(); }
@@ -569,6 +667,15 @@
   $('all').addEventListener('click',e=>{ const v=e.target.closest('.vid'); if(v){ go(v.dataset.k); window.scrollTo({top:0,behavior:'smooth'}); } });
   $('toggleAll').onclick=()=>{ $('all').classList.toggle('open'); if($('all').classList.contains('open'))renderAll(); };
   $('toggleMonth').onclick=()=>{ $('month').classList.toggle('open'); if($('month').classList.contains('open'))renderMonth(); };
+  $('month').addEventListener('click',e=>{
+    const r=e.target.closest('[data-dr]'); if(r){ dRange=r.dataset.dr; renderMonth(); return; }
+    const f=e.target.closest('[data-df]');
+    if(f){ dFilter=(f.classList.contains('dcard')&&dFilter===f.dataset.df)?'all':f.dataset.df; renderMonth(); return; }
+    const d=e.target.closest('[data-day]'); if(d){ go(d.dataset.day); window.scrollTo({top:0,behavior:'smooth'}); }
+  });
+  $('month').addEventListener('change',e=>{
+    if(e.target.id==='dFrom'||e.target.id==='dTo'){ dFrom=$('dFrom').value; dTo=$('dTo').value; dRange='custom'; renderMonth(); }
+  });
 
   /* ---------- backup ---------- */
   $('export').onclick=()=>{
