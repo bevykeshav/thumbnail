@@ -314,7 +314,8 @@
     let d=b-a; if(d<0)d+=1440; /* रात 12 बजे के बाद का केस */
     const h=Math.floor(d/60), m=d%60;
     let s=h? h+' घंटा'+(m?' '+m+' मिनट':'') : m+' मिनट';
-    return (color==='red'?'⏱ टाइम वेस्ट: ':'⏱ पिछले टाइम से ')+s;
+    const lbl={red:'⏱ टाइम वेस्ट: ',black:'⏱ स्क्रिप्ट: ',blue:'⏱ ज़रूरी: '}[color]||'⏱ पिछले टाइम से ';
+    return lbl+s;
   }
   function updateGaps(){
     const list=day().entries; let prev=null;
