@@ -89,6 +89,9 @@
   .mrow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-weight:700}
   .mrow+.mrow{border-top:1.5px dashed var(--line)}
   .mnote{font-size:13px;color:var(--ink-soft);margin-top:8px;line-height:1.4}
+  .syncstat{font-size:13px;margin-top:3px;cursor:pointer;color:var(--ink-soft);font-weight:700;user-select:none}
+  .syncstat.ok{color:var(--ok)}
+  .syncstat.err{color:var(--warn)}
   .cpick{display:flex;gap:10px;justify-content:center;margin-top:6px}
   .cdot{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #999;padding:0;cursor:pointer;opacity:.5;transition:transform .1s}
   .cdot:hover{opacity:.85}
@@ -206,6 +209,7 @@
         <div id="dateShow"><span id="dateText"></span><input type="date" id="datePick" aria-label="तारीख चुनो"></div>
         <button class="nav" id="next" aria-label="अगला दिन">›</button>
       </div>
+      <div class="syncstat" id="syncStat" role="button" tabindex="0"></div>
     </div>
 
     <div class="goal box">
@@ -221,6 +225,7 @@
   <div class="tools">
     <button class="box" id="toggleAll">सारे वीडियो और व्यूज़</button>
     <button class="box" id="toggleMonth">इस महीने का रंग-वार हिसाब</button>
+    <button class="box" id="sheetBtn">Google Sheet जोड़ो / बदलो</button>
     <button class="box" id="export">बैकअप डाउनलोड करो</button>
     <button class="box" id="importBtn">बैकअप वापस लाओ</button>
     <input type="file" id="importFile" accept="application/json" hidden>
@@ -240,7 +245,7 @@
   const KEY='videoDiaryV1';
   let db={days:{},goals:{}};
   try{ const s=localStorage.getItem(KEY); if(s) db=JSON.parse(s); }catch(e){}
-  db.days=db.days||{}; db.goals=db.goals||{};
+  normalizeDb();
 
   const $=id=>document.getElementById(id);
   const pad=n=>String(n).padStart(2,'0');
@@ -265,9 +270,38 @@
   ).join('')+'</div>';
   const ccss=en=>en.color&&COLORS[en.color]?COLORS[en.color]:'';
 
-  function save(){
-    try{ localStorage.setItem(KEY,JSON.stringify(db)); }
-    catch(e){ alert('सेव नहीं हुआ: जगह भर गई है। "बैकअप डाउनलोड करो" करके पुरानी फोटो हटा दो।'); }
+  /* ---------- Google Sheet जोड़ने के लिए सेटिंग ---------- */
+  const SKEY='videoDiarySheetUrl';
+  const SHEET_URL='https://script.google.com/macros/s/AKfycbwFu1AKzDqfpCbgH2g16XIL5bBC1go8sT4C6LPXXlP075E_ibEi5RKRFFKQnnWFx4TN/exec'; /* चाहो तो Web App URL यहाँ भी डाल सकते हो; नहीं तो ऐप के "Google Sheet जोड़ो" बटन से जोड़ो */
+  const sheetUrl=()=>{ try{ return localStorage.getItem(SKEY)||SHEET_URL; }catch(e){ return SHEET_URL; } };
+
+  /* db में sync की जानकारी: upd = आख़िरी बदलाव का समय, dirty = जो Sheet में भेजना बाकी है */
+  function normalizeDb(){
+    db.days=db.days||{}; db.goals=db.goals||{}; db.gupd=db.gupd||{};
+    db.dirty=db.dirty||{}; db.dirty.d=db.dirty.d||{}; db.dirty.g=db.dirty.g||{};
+    db.lastPull=db.lastPull||0;
+    /* पुराना डेटा (बिना upd) बहुत पुराना माना जाएगा, लेकिन Sheet में भेजा जाएगा */
+    Object.keys(db.days).forEach(k=>{
+      const d=db.days[k];
+      if(d.upd==null){ d.upd=1; if((d.entries&&d.entries.length)||(d.targets&&d.targets.length)) db.dirty.d[k]=1; }
+    });
+    Object.keys(db.goals).forEach(m=>{
+      if(db.gupd[m]==null){ db.gupd[m]=1; if(db.goals[m].length) db.dirty.g[m]=1; }
+    });
+  }
+  function persist(quiet){
+    try{ localStorage.setItem(KEY,JSON.stringify(db)); return true; }
+    catch(e){ if(!quiet) alert('सेव नहीं हुआ: जगह भर गई है। "बैकअप डाउनलोड करो" करके पुरानी फोटो हटा दो।'); return false; }
+  }
+  /* save()           -> अभी वाला दिन बदला
+     save({d:'2026-11-30'}) -> उस दिन को बदला
+     save({g:'2026-11'})    -> उस महीने का गोल बदला */
+  function save(o){
+    o=o||{};
+    const now=Date.now();
+    if(o.g){ db.gupd[o.g]=now; db.dirty.g[o.g]=1; }
+    else{ const k=o.d||cur; if(db.days[k]){ db.days[k].upd=now; db.dirty.d[k]=1; } }
+    persist(); schedulePush();
   }
   function day(k=cur){ return db.days[k]||(db.days[k]={title:'',views:'',result:'',entries:[]}); }
   function grow(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; }
@@ -362,16 +396,16 @@
   }
   $('goalList').addEventListener('change',e=>{
     const i=e.target.dataset.g; if(i==null)return;
-    const mk=cur.slice(0,7); db.goals[mk][i].done=e.target.checked; save(); renderGoals();
+    const mk=cur.slice(0,7); db.goals[mk][i].done=e.target.checked; save({g:mk}); renderGoals();
   });
   $('goalList').addEventListener('click',e=>{
     const i=e.target.dataset.gd; if(i==null)return;
-    db.goals[cur.slice(0,7)].splice(i,1); save(); renderGoals();
+    db.goals[cur.slice(0,7)].splice(i,1); save({g:cur.slice(0,7)}); renderGoals();
   });
   $('goalNew').addEventListener('keydown',e=>{
     if(e.key!=='Enter')return; const v=e.target.value.trim(); if(!v)return;
     const mk=cur.slice(0,7); (db.goals[mk]=db.goals[mk]||[]).push({t:v,done:false});
-    e.target.value=''; save(); renderGoals();
+    e.target.value=''; save({g:mk}); renderGoals();
   });
 
   /* ---------- today's target (day wise) ---------- */
@@ -453,14 +487,14 @@
     const row=e.target.closest('.row');
     const x=day(); const idx=x.entries.findIndex(i=>i.id===row.dataset.id); if(idx<0)return;
     const removed=x.entries.splice(idx,1)[0]; const k=cur; save(); renderEntries();
-    showToast('एंट्री हट गई',()=>{ day(k).entries.splice(idx,0,removed); save(); renderEntries(); });
+    showToast('एंट्री हट गई',()=>{ day(k).entries.splice(idx,0,removed); save({d:k}); renderEntries(); });
   });
   $('entries').addEventListener('change',e=>{
     if(!e.target.hasAttribute('data-img'))return;
     const file=e.target.files[0]; if(!file)return;
     const id=e.target.closest('.row').dataset.id;
     shrink(file,720,.75).then(url=>{
-      const en=day().entries.find(x=>x.id===id); en.img=url; save(); renderEntries();
+      const en=day().entries.find(x=>x.id===id); en.img=url; en.imgId=''; save(); renderEntries();
     });
   });
   function shrink(file,max,q){
@@ -548,13 +582,151 @@
     r.onload=()=>{ try{
       const d=JSON.parse(r.result); if(!d.days)throw 0;
       if(!confirm('अभी का डेटा बदल जाएगा। आगे बढ़ें?'))return;
-      db=d; db.goals=db.goals||{}; save(); renderAll_();
+      db=d; db.dirty={d:{},g:{}}; db.gupd={}; db.lastPull=0; normalizeDb();
+      const t=Date.now(); /* बैकअप से लाया डेटा Sheet में भी जाएगा */
+      Object.keys(db.days).forEach(k=>{ const x=db.days[k]; if((x.entries&&x.entries.length)||(x.targets&&x.targets.length)){ x.upd=t; db.dirty.d[k]=1; } });
+      Object.keys(db.goals).forEach(m=>{ if(db.goals[m].length){ db.gupd[m]=t; db.dirty.g[m]=1; } });
+      persist(); renderAll_(); schedulePush();
     }catch(err){ alert('यह सही बैकअप फ़ाइल नहीं है।'); } };
     r.readAsText(f); e.target.value='';
   });
 
   function renderAll_(){ renderHead(); renderGoals(); renderTargets(); renderEntries(); if($('all').classList.contains('open'))renderAll(); }
   renderAll_();
+
+  /* =====================================================================
+     Google Sheet sync
+     - डेटा पहले फ़ोन/कंप्यूटर के localStorage में सेव होता है (ऑफ़लाइन भी चलता है)
+     - फिर 2-3 सेकंड बाद अपने-आप Google Sheet में चला जाता है
+     - नेट न हो तो बदलाव कतार (dirty) में रहते हैं, नेट आते ही चले जाते हैं
+     - दो डिवाइस पर एक ही दिन बदला हो तो जो बाद में बदला वही जीतेगा
+     ===================================================================== */
+  let syncing=false, again=false, againFull=false, lastErr='', pushT=null;
+  const pending=()=>Object.keys(db.dirty.d).length+Object.keys(db.dirty.g).length;
+
+  function setStat(){
+    const el=$('syncStat'); if(!el)return;
+    let t,c='';
+    if(!sheetUrl()){ t='☁ Sheet जुड़ी नहीं - यहाँ दबाकर जोड़ो'; }
+    else if(syncing){ t='⏳ Sheet से सिंक हो रहा है...'; }
+    else if(lastErr){ t='⚠ सिंक नहीं हुआ ('+pending()+' बदलाव बाकी) - दबाकर दोबारा कोशिश करो'; c='err'; }
+    else if(pending()){ t='⏳ '+pending()+' बदलाव भेजने बाकी'; }
+    else{ t='☁ Sheet में सेव ✓'; c='ok'; }
+    el.textContent=t; el.className='syncstat '+c; el.title=lastErr||'';
+  }
+
+  async function api(action,params,body){
+    const base=sheetUrl(); if(!base)throw new Error('Sheet जुड़ी नहीं');
+    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),60000);
+    try{
+      let r;
+      if(body){
+        /* Content-Type नहीं डालते, ताकि browser preflight (CORS) न माँगे */
+        r=await fetch(base,{method:'POST',body:JSON.stringify(Object.assign({action:action},body)),signal:ctl.signal});
+      }else{
+        const qs='action='+encodeURIComponent(action)+Object.keys(params||{}).map(k=>'&'+k+'='+encodeURIComponent(params[k])).join('');
+        r=await fetch(base+(base.indexOf('?')<0?'?':'&')+qs,{signal:ctl.signal});
+      }
+      const j=await r.json();
+      if(!j||!j.ok)throw new Error((j&&j.error)||'server error');
+      return j;
+    }finally{ clearTimeout(to); }
+  }
+
+  async function pull(){
+    const r=await api('pull',{since:Math.max(0,db.lastPull-600000)});
+    let curChanged=false, goalsChanged=false, maxU=db.lastPull; const imgDays=[];
+    (r.days||[]).forEach(rd=>{
+      maxU=Math.max(maxU,rd.upd);
+      const ld=db.days[rd.date], lu=ld?(ld.upd||0):0;
+      if(lu>=rd.upd)return; /* अपने पास वही या ज़्यादा नया है */
+      const keep={}; if(ld)(ld.entries||[]).forEach(e=>{ if(e.img)keep[e.id]={img:e.img,imgId:e.imgId}; });
+      db.days[rd.date]={title:'',views:'',result:'',upd:rd.upd,targets:rd.targets||[],
+        entries:(rd.entries||[]).map(e=>{ const k=keep[e.id]; return Object.assign({},e,{img:(k&&e.imgId&&k.imgId===e.imgId)?k.img:''}); })};
+      delete db.dirty.d[rd.date];
+      if(rd.date===cur)curChanged=true; imgDays.push(rd.date);
+    });
+    (r.goals||[]).forEach(rg=>{
+      maxU=Math.max(maxU,rg.upd);
+      if((db.gupd[rg.month]||0)>=rg.upd)return;
+      db.goals[rg.month]=rg.goals||[]; db.gupd[rg.month]=rg.upd; delete db.dirty.g[rg.month];
+      if(rg.month===cur.slice(0,7))goalsChanged=true;
+    });
+    db.lastPull=maxU; persist(true);
+    if(curChanged||goalsChanged)renderAll_();
+    if(imgDays.length)fetchImages(imgDays); /* बैकग्राउंड में, इंतज़ार नहीं करते */
+  }
+
+  async function fetchImages(dates){
+    for(const k of dates){
+      const d=db.days[k]; if(!d)continue;
+      for(const en of d.entries){
+        if(!en.imgId||en.img)continue;
+        try{
+          const r=await api('img',{id:en.imgId});
+          en.img=r.data; persist(true);
+          const a=document.activeElement;
+          if(k===cur&&!(a&&$('entries').contains(a)))renderEntries();
+        }catch(e){}
+      }
+    }
+  }
+
+  async function pushAll(){
+    for(const k of Object.keys(db.dirty.d)){
+      const d=db.days[k]; if(!d){ delete db.dirty.d[k]; continue; }
+      const stamp=d.upd, sent={};
+      const body={date:k,upd:stamp,
+        entries:(d.entries||[]).map(e=>{
+          const up=!!(e.img&&!e.imgId); if(up)sent[e.id]=e.img;
+          return {id:e.id,type:e.type,time:e.time||'',text:e.text||'',views:e.views||'',color:e.color||'',
+            open:e.open===undefined?'':(e.open?1:0),imgId:e.imgId||'',img:up?e.img:''};
+        }),
+        targets:(d.targets||[]).map(t=>({t:t.t,done:t.done?1:0}))};
+      const r=await api('saveDay',null,body);
+      Object.keys(r.imgIds||{}).forEach(id=>{
+        const en=(d.entries||[]).find(x=>x.id===id);
+        if(en&&en.img===sent[id])en.imgId=r.imgIds[id]; /* बीच में फोटो बदल गई हो तो नहीं */
+      });
+      if(d.upd===stamp)delete db.dirty.d[k];
+      persist(true);
+    }
+    for(const mk of Object.keys(db.dirty.g)){
+      const stamp=db.gupd[mk];
+      await api('saveGoals',null,{month:mk,upd:stamp,goals:(db.goals[mk]||[]).map(x=>({t:x.t,done:x.done?1:0}))});
+      if(db.gupd[mk]===stamp)delete db.dirty.g[mk];
+      persist(true);
+    }
+  }
+
+  async function sync(full){
+    if(!sheetUrl()){ setStat(); return; }
+    if(syncing){ again=true; againFull=againFull||!!full; return; }
+    syncing=true; lastErr=''; setStat();
+    try{ if(full)await pull(); await pushAll(); }
+    catch(e){ lastErr=(e&&e.message)||'error'; }
+    syncing=false; setStat();
+    if(again){ const f=againFull; again=false; againFull=false; if(!lastErr){ sync(f); return; } }
+    if(!lastErr&&pending())schedulePush();
+  }
+  function schedulePush(){ setStat(); clearTimeout(pushT); pushT=setTimeout(()=>sync(false),2500); }
+
+  function askUrl(){
+    const old=localStorage.getItem(SKEY)||'';
+    const v=prompt('Google Apps Script का Web App URL डालो (https://script.google.com/.../exec)\n\nखाली छोड़कर OK दबाओगे तो Sheet से कनेक्शन हट जाएगा (डेटा फ़ोन में बना रहेगा).',old);
+    if(v===null)return;
+    const t=v.trim();
+    if(t&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(t)){ alert('यह सही URL नहीं लगता. वह URL डालो जो /exec पर खत्म होता है.'); return; }
+    try{ if(t)localStorage.setItem(SKEY,t); else localStorage.removeItem(SKEY); }catch(e){}
+    lastErr=''; setStat(); if(t)sync(true);
+  }
+  $('syncStat').onclick=()=>{ if(!sheetUrl())askUrl(); else sync(true); };
+  $('syncStat').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('syncStat').click(); } });
+  $('sheetBtn').onclick=askUrl;
+  window.addEventListener('online',()=>sync(true));
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&sheetUrl())sync(true); });
+  setInterval(()=>{ if(sheetUrl()&&pending()&&!syncing)sync(false); },60000);
+  setStat(); if(sheetUrl())sync(true);
 })();
 </script>
 </body>
