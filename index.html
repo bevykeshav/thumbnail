@@ -313,7 +313,7 @@
 
   /* ---------- text colours: लाल = time waste, काला = script, नीला = important ---------- */
   const COLORS={red:'#d4121a',black:'#000000',blue:'#0a3dff',green:'#0d8a2e'};
-  const CNAME={red:'लाल - टाइम वेस्ट',black:'काला - स्क्रिप्ट',blue:'नीला - ज़रूरी',green:'हरा - रोज़ का काम'};
+  const CNAME={red:'टाइम वेस्ट',black:'स्क्रिप्ट',blue:'ज़रूरी',green:'रोज़ का काम'};
   const cpick=en=>'<div class="cpick">'+Object.keys(COLORS).map(c=>
     `<button type="button" class="cdot${en.color===c?' on':''}" data-color="${c}" style="background:${COLORS[c]}" title="${CNAME[c]}" aria-label="${CNAME[c]}"></button>`
   ).join('')+'</div>';
@@ -398,14 +398,14 @@
   }
   function renderLegend(){
     const t=durs(db.days[cur]);
-    const L=[['red','लाल = टाइम वेस्ट'],['black','काला = स्क्रिप्ट'],['blue','नीला = ज़रूरी'],['green','हरा = रोज़ का काम']];
+    const L=[['red','टाइम वेस्ट'],['black','स्क्रिप्ट'],['blue','ज़रूरी'],['green','रोज़ का काम']];
     $('legend').innerHTML=L.map(([c,n])=>
       `<span class="lg" style="color:${COLORS[c]}"><i style="background:${COLORS[c]}"></i>${n}: ${fmtDur(t[c])}</span>`
     ).join('');
   }
   /* ---------- डैशबोर्ड: रंग-वार कितना समय गया + क्या-क्या किया ---------- */
   let dRange='month', dFrom='', dTo='', dFilter='all';
-  const CL=[['red','लाल','टाइम वेस्ट'],['black','काला','स्क्रिप्ट'],['blue','नीला','ज़रूरी'],['green','हरा','रोज़ का काम'],['none','बिना रंग','रंग नहीं चुना']];
+  const CL=[['red','टाइम वेस्ट',''],['black','स्क्रिप्ट',''],['blue','ज़रूरी',''],['green','रोज़ का काम',''],['none','बिना रंग','']];
   const dcol=c=>c==='none'?'#8a8a9a':(COLORS[c]||'#8a8a9a');
   const shortDay=k=>{const d=parse(k);return d.getDate()+' '+MON[d.getMonth()]};
   function inRange(k){
