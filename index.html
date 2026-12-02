@@ -83,8 +83,15 @@
   .legend{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 14px;margin-bottom:10px;font-size:15px}
   .legend .lg{display:flex;gap:6px;align-items:center;font-weight:700}
   .legend .lg i{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
-  #month{margin-top:14px;padding:10px 14px;display:none}
-  #month.open{display:block}
+  #month{padding:2px 2px 8px}
+  .dashtab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:35;width:26px;height:46px;padding:0;font-size:16px;line-height:1;
+    background:var(--ink);color:#fff;border:0;border-radius:10px 0 0 10px;cursor:pointer;box-shadow:-2px 2px 8px rgba(0,0,0,.35);opacity:.9}
+  .dashtab:hover{opacity:1;width:32px}
+  .dashmodal{position:fixed;inset:0;z-index:60;background:rgba(10,10,20,.65);display:flex;align-items:center;justify-content:center;padding:16px}
+  .dashmodal[hidden]{display:none}
+  .dashwin{width:min(980px,100%);max-height:100%;overflow:auto;padding:12px 18px 22px;position:relative;overscroll-behavior:contain;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  .dashclose{position:sticky;top:0;float:right;z-index:3;width:38px;height:38px;border-radius:50%;border:2px solid var(--warn);background:#fff;color:var(--warn);font-size:22px;font-weight:700;line-height:1;padding:0;cursor:pointer}
+  .dashclose:hover{background:var(--warn);color:#fff}
   #month h3{margin:0 0 6px;font-size:19px}
   .mrow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-weight:700}
   .mrow+.mrow{border-top:1.5px dashed var(--line)}
@@ -222,6 +229,8 @@
     .drow{grid-template-columns:52px 1fr 84px;font-size:14px}
     .dchip{padding:6px 12px;font-size:15px}
     .dcustom input{font-size:16px}
+    .dashmodal{padding:0}
+    .dashwin{width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:10px 12px 90px}
   }
   @media (prefers-reduced-motion:no-preference){ .row{animation:in .2s ease-out} @keyframes in{from{opacity:0;transform:translateY(-4px)}} }
 </style>
@@ -258,14 +267,20 @@
 
   <div class="tools">
     <button class="box" id="toggleAll">सारे वीडियो और व्यूज़</button>
-    <button class="box" id="toggleMonth">📊 डैशबोर्ड दिखाओ / छुपाओ</button>
     <button class="box" id="sheetBtn">Google Sheet जोड़ो / बदलो</button>
     <button class="box" id="export">बैकअप डाउनलोड करो</button>
     <button class="box" id="importBtn">बैकअप वापस लाओ</button>
     <input type="file" id="importFile" accept="application/json" hidden>
   </div>
-  <div class="box open" id="month"></div>
   <div class="box" id="all"></div>
+</div>
+
+<button type="button" id="dashOpen" class="dashtab" aria-label="डैशबोर्ड खोलो" title="डैशबोर्ड">📊</button>
+<div id="dashModal" class="dashmodal" hidden role="dialog" aria-modal="true" aria-label="डैशबोर्ड">
+  <div class="dashwin box">
+    <button type="button" class="dashclose" id="dashClose" aria-label="डैशबोर्ड बंद करो">×</button>
+    <div id="month"></div>
+  </div>
 </div>
 
 <div class="fbar box" id="fbar">
@@ -474,7 +489,7 @@
     h+='<div class="mnote">हर Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क। दिन की पहली Time एंट्री का समय नहीं गिना जाता। ऊपर के रंग वाले डिब्बे पर दबाओ तो नीचे सिर्फ़ उसी रंग की एंट्री दिखेंगी।</div>';
     $('month').innerHTML=h;
   }
-  function refreshStats(){ renderLegend(); if($('month').classList.contains('open'))renderMonth(); }
+  function refreshStats(){ renderLegend(); if(!$('dashModal').hidden)renderMonth(); }
 
   /* ---------- header ---------- */
   function renderHead(){
@@ -666,12 +681,17 @@
   }
   $('all').addEventListener('click',e=>{ const v=e.target.closest('.vid'); if(v){ go(v.dataset.k); window.scrollTo({top:0,behavior:'smooth'}); } });
   $('toggleAll').onclick=()=>{ $('all').classList.toggle('open'); if($('all').classList.contains('open'))renderAll(); };
-  $('toggleMonth').onclick=()=>{ $('month').classList.toggle('open'); if($('month').classList.contains('open'))renderMonth(); };
+  function openDash(){ $('dashModal').hidden=false; document.body.style.overflow='hidden'; renderMonth(); $('dashClose').focus(); }
+  function closeDash(){ $('dashModal').hidden=true; document.body.style.overflow=''; $('dashOpen').focus(); }
+  $('dashOpen').onclick=openDash;
+  $('dashClose').onclick=closeDash;
+  $('dashModal').addEventListener('click',e=>{ if(e.target===$('dashModal'))closeDash(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('dashModal').hidden)closeDash(); });
   $('month').addEventListener('click',e=>{
     const r=e.target.closest('[data-dr]'); if(r){ dRange=r.dataset.dr; renderMonth(); return; }
     const f=e.target.closest('[data-df]');
     if(f){ dFilter=(f.classList.contains('dcard')&&dFilter===f.dataset.df)?'all':f.dataset.df; renderMonth(); return; }
-    const d=e.target.closest('[data-day]'); if(d){ go(d.dataset.day); window.scrollTo({top:0,behavior:'smooth'}); }
+    const d=e.target.closest('[data-day]'); if(d){ closeDash(); go(d.dataset.day); window.scrollTo({top:0,behavior:'smooth'}); }
   });
   $('month').addEventListener('change',e=>{
     if(e.target.id==='dFrom'||e.target.id==='dTo'){ dFrom=$('dFrom').value; dTo=$('dTo').value; dRange='custom'; renderMonth(); }
