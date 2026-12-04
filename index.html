@@ -87,6 +87,13 @@
   .dashtab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:35;width:26px;height:46px;padding:0;font-size:16px;line-height:1;
     background:var(--ink);color:#fff;border:0;border-radius:10px 0 0 10px;cursor:pointer;box-shadow:-2px 2px 8px rgba(0,0,0,.35);opacity:.9}
   .dashtab:hover{opacity:1;width:32px}
+  .dashtab.stab{top:calc(50% + 54px);background:#111}
+  .ssearch{width:100%;font:inherit;font-size:16px;padding:7px 10px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);margin:4px 0 8px}
+  .dcard.static{cursor:default}
+  #scriptDash{padding:2px 2px 8px}
+  #scriptDash h3{margin:0 0 6px;font-size:19px}
+  #scriptDash h3.dsec{margin:16px 0 4px;font-size:17px}
+  #scriptDash h3.dsec small{font-weight:400;font-size:12px;color:var(--ink-soft)}
   .dashmodal{position:fixed;inset:0;z-index:60;background:rgba(10,10,20,.65);display:flex;align-items:center;justify-content:center;padding:16px}
   .dashmodal[hidden]{display:none}
   .dashwin{width:min(980px,100%);max-height:100%;overflow:auto;padding:12px 18px 22px;position:relative;overscroll-behavior:contain;box-shadow:0 10px 40px rgba(0,0,0,.5)}
@@ -276,6 +283,13 @@
 </div>
 
 <button type="button" id="dashOpen" class="dashtab" aria-label="डैशबोर्ड खोलो" title="डैशबोर्ड">📊</button>
+<button type="button" id="scriptOpen" class="dashtab stab" aria-label="स्क्रिप्ट डैशबोर्ड खोलो" title="स्क्रिप्ट डैशबोर्ड">✍</button>
+<div id="scriptModal" class="dashmodal" hidden role="dialog" aria-modal="true" aria-label="स्क्रिप्ट डैशबोर्ड">
+  <div class="dashwin box">
+    <button type="button" class="dashclose" id="scriptClose" aria-label="स्क्रिप्ट डैशबोर्ड बंद करो">×</button>
+    <div id="scriptDash"></div>
+  </div>
+</div>
 <div id="dashModal" class="dashmodal" hidden role="dialog" aria-modal="true" aria-label="डैशबोर्ड">
   <div class="dashwin box">
     <button type="button" class="dashclose" id="dashClose" aria-label="डैशबोर्ड बंद करो">×</button>
@@ -489,7 +503,11 @@
     h+='<div class="mnote">हर Time एंट्री का समय = पिछली Time एंट्री से इस एंट्री तक का फ़र्क। दिन की पहली Time एंट्री का समय नहीं गिना जाता। ऊपर के रंग वाले डिब्बे पर दबाओ तो नीचे सिर्फ़ उसी रंग की एंट्री दिखेंगी।</div>';
     $('month').innerHTML=h;
   }
-  function refreshStats(){ renderLegend(); if(!$('dashModal').hidden)renderMonth(); }
+  function refreshStats(){
+    renderLegend();
+    if(!$('dashModal').hidden)renderMonth();
+    if(!$('scriptModal').hidden){ if(document.activeElement&&document.activeElement.id==='sQ')fillScriptList(); else renderScript(); }
+  }
 
   /* ---------- header ---------- */
   function renderHead(){
@@ -681,6 +699,97 @@
   }
   $('all').addEventListener('click',e=>{ const v=e.target.closest('.vid'); if(v){ go(v.dataset.k); window.scrollTo({top:0,behavior:'smooth'}); } });
   $('toggleAll').onclick=()=>{ $('all').classList.toggle('open'); if($('all').classList.contains('open'))renderAll(); };
+  /* ---------- स्क्रिप्ट डैशबोर्ड (सिर्फ़ "स्क्रिप्ट" वाली एंट्री) ---------- */
+  let sRange='month', sFrom='', sTo='', sQ='';
+  function inR(k,r,f,t){
+    const today=ymd(new Date());
+    if(r==='today')return k===today;
+    if(r==='7'){const d=parse(today);d.setDate(d.getDate()-6);return k>=ymd(d)&&k<=today;}
+    if(r==='month')return k.slice(0,7)===today.slice(0,7);
+    if(r==='prev'){const d=parse(today);d.setDate(1);d.setMonth(d.getMonth()-1);return k.slice(0,7)===ymd(d).slice(0,7);}
+    if(r==='custom')return (!f||k>=f)&&(!t||k<=t);
+    return true;
+  }
+  function scriptData(r,f,t){
+    const items=[], perDay=[];
+    Object.keys(db.days).filter(k=>inR(k,r,f,t)).sort().forEach(k=>{
+      const tl=((db.days[k].entries)||[]).filter(e=>e.type==='time');
+      let dt=0, has=false;
+      tl.forEach((e,i)=>{
+        if(e.color!=='black')return;
+        let m=null, from=null;
+        if(i>0){ const a=toMin(tl[i-1].time), b=toMin(e.time); if(a!=null&&b!=null){ m=b-a; if(m<0)m+=1440; from=tl[i-1].time; } }
+        if(m!=null)dt+=m;
+        has=true; items.push({k:k,m:m,from:from,to:e.time,text:e.text||''});
+      });
+      if(has)perDay.push({k:k,t:dt});
+    });
+    return {items:items,perDay:perDay};
+  }
+  function renderScript(){
+    const R=[['today','आज'],['7','पिछले 7 दिन'],['month','इस महीने'],['prev','पिछला महीना'],['all','सारा समय']];
+    const D=scriptData(sRange,sFrom,sTo);
+    const done=D.items.filter(it=>it.m!=null);
+    const total=done.reduce((a,it)=>a+it.m,0), n=done.length;
+    const avg=n?Math.round(total/n):0, longest=done.reduce((a,it)=>Math.max(a,it.m),0);
+    const q=r=>scriptData(r).items.reduce((a,it)=>a+(it.m||0),0);
+    const card=(t,v,sub)=>`<div class="dcard static" style="border-color:#000;color:#000"><div class="dn">${t}</div><b>${v}</b>${sub?`<div class="ds">${sub}</div>`:''}</div>`;
+    let h='<h3>✍ स्क्रिप्ट डैशबोर्ड - स्क्रिप्ट पर कितना समय गया</h3>';
+    h+='<div class="dcards">'+card('आज',fmtDur(q('today')))+card('पिछले 7 दिन',fmtDur(q('7')))+card('इस महीने',fmtDur(q('month')))+'</div>';
+    h+='<h3 class="dsec">समय चुनो</h3>';
+    h+='<div class="dchips">'+R.map(r=>`<button type="button" class="dchip${sRange===r[0]?' on':''}" data-sr="${r[0]}">${r[1]}</button>`).join('')+'</div>';
+    h+=`<div class="dcustom${sRange==='custom'?' on':''}">या तारीख चुनो: <input type="date" id="sFrom" value="${sFrom}" aria-label="से"> से <input type="date" id="sTo" value="${sTo}" aria-label="तक"> तक</div>`;
+    h+='<div class="dcards">'+card('कुल स्क्रिप्ट समय',fmtDur(total))+card('कितनी बार लिखी',n+' बार')+card('एक बार में औसत',fmtDur(avg))+card('सबसे लंबी बैठक',fmtDur(longest))+card('कितने दिन लिखी',D.perDay.filter(d=>d.t>0).length+' दिन')+'</div>';
+    h+='<h3 class="dsec">दिन-वार <small>(दिन पर दबाओ तो वह दिन खुलेगा)</small></h3>';
+    if(!D.perDay.length){ h+='<div class="empty">इस समय में स्क्रिप्ट की कोई एंट्री नहीं है।</div>'; }
+    else{
+      const days=D.perDay.slice().reverse().slice(0,45);
+      const mx=Math.max.apply(null,days.map(d=>d.t))||1;
+      h+=days.map(d=>`<div class="drow" data-sday="${d.k}"><span>${shortDay(d.k)}</span><div class="dbar"><i style="width:${d.t*100/mx}%;background:#000"></i></div><span class="dt">${fmtDur(d.t)}</span></div>`).join('');
+      if(D.perDay.length>45)h+='<div class="mnote">सिर्फ़ आख़िरी 45 दिन दिखाए हैं। पुराने देखने के लिए ऊपर तारीख चुनो।</div>';
+    }
+    h+='<h3 class="dsec">क्या-क्या स्क्रिप्ट लिखी</h3>';
+    h+=`<input type="search" id="sQ" class="ssearch" placeholder="स्क्रिप्ट में शब्द खोजो..." value="${esc(sQ)}" aria-label="खोजो">`;
+    h+='<div id="sList"></div>';
+    h+='<div class="mnote">स्क्रिप्ट का समय = पिछली Time एंट्री से इस स्क्रिप्ट वाली एंट्री तक का फ़र्क। दिन की पहली एंट्री का समय नहीं गिना जाता। यहाँ वही एंट्री आती हैं जिन पर "स्क्रिप्ट" वाला रंग चुना है।</div>';
+    $('scriptDash').innerHTML=h;
+    fillScriptList();
+  }
+  function fillScriptList(){
+    const el=$('sList'); if(!el)return;
+    const D=scriptData(sRange,sFrom,sTo), qq=sQ.trim().toLowerCase();
+    const list=D.items.filter(it=>!qq||it.text.toLowerCase().indexOf(qq)>=0);
+    if(!list.length){ el.innerHTML='<div class="empty">'+(qq?'इस शब्द वाली कोई स्क्रिप्ट एंट्री नहीं मिली।':'इस समय में स्क्रिप्ट की कोई एंट्री नहीं है।')+'</div>'; return; }
+    let h='';
+    if(qq)h+=`<div class="dtotal">${list.length} एंट्री मिलीं · कुल समय <b>${fmtDur(list.reduce((a,it)=>a+(it.m||0),0))}</b></div>`;
+    const byDay={}; list.forEach(it=>(byDay[it.k]=byDay[it.k]||[]).push(it));
+    let shown=0, cut=0;
+    Object.keys(byDay).sort().reverse().forEach(k=>{
+      if(shown>=300){ cut+=byDay[k].length; return; }
+      h+=`<div class="dday">${pretty(k)} <small>${fmtDur(byDay[k].reduce((a,it)=>a+(it.m||0),0))}</small></div>`;
+      byDay[k].forEach(it=>{
+        shown++;
+        h+=`<div class="ditem" style="border-left-color:#000"><div class="dtop" style="color:#000"><b>${it.m==null?'दिन की शुरुआत':fmtDur(it.m)}</b><span>${it.from?fmt12(it.from)+' → ':''}${fmt12(it.to)}</span></div><div class="dtxt">${esc(it.text)||'<span class="dnone">(कुछ नहीं लिखा)</span>'}</div></div>`;
+      });
+    });
+    if(cut)h+=`<div class="mnote">${cut} पुरानी एंट्री छिपी हैं। तारीख चुनकर देखो।</div>`;
+    el.innerHTML=h;
+  }
+  function openScript(){ $('scriptModal').hidden=false; document.body.style.overflow='hidden'; renderScript(); $('scriptClose').focus(); }
+  function closeScript(){ $('scriptModal').hidden=true; document.body.style.overflow=''; $('scriptOpen').focus(); }
+  $('scriptOpen').onclick=openScript;
+  $('scriptClose').onclick=closeScript;
+  $('scriptModal').addEventListener('click',e=>{ if(e.target===$('scriptModal'))closeScript(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('scriptModal').hidden)closeScript(); });
+  $('scriptDash').addEventListener('click',e=>{
+    const r=e.target.closest('[data-sr]'); if(r){ sRange=r.dataset.sr; renderScript(); return; }
+    const d=e.target.closest('[data-sday]'); if(d){ closeScript(); go(d.dataset.sday); window.scrollTo({top:0,behavior:'smooth'}); }
+  });
+  $('scriptDash').addEventListener('change',e=>{
+    if(e.target.id==='sFrom'||e.target.id==='sTo'){ sFrom=$('sFrom').value; sTo=$('sTo').value; sRange='custom'; renderScript(); }
+  });
+  $('scriptDash').addEventListener('input',e=>{ if(e.target.id==='sQ'){ sQ=e.target.value; fillScriptList(); } });
+
   function openDash(){ $('dashModal').hidden=false; document.body.style.overflow='hidden'; renderMonth(); $('dashClose').focus(); }
   function closeDash(){ $('dashModal').hidden=true; document.body.style.overflow=''; $('dashOpen').focus(); }
   $('dashOpen').onclick=openDash;
