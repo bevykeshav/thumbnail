@@ -90,6 +90,28 @@
   .dashtab.stab{top:calc(50% + 54px);background:#111}
   .ssearch{width:100%;font:inherit;font-size:16px;padding:7px 10px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);margin:4px 0 8px}
   .dcard.static{cursor:default}
+  .goal li span.gtxt{flex:1;cursor:pointer;border-bottom:1px dotted transparent}
+  .goal li span.gtxt:hover{border-bottom-color:var(--ink-soft)}
+  .gmeta{font-size:12px;opacity:.75;margin-left:4px;white-space:nowrap}
+  #goalPage{padding:2px 2px 8px}
+  #goalPage h3{margin:16px 0 4px;font-size:17px}
+  #goalPage h3 small{font-weight:400;font-size:12px;color:var(--ink-soft)}
+  .gp-month{font-size:14px;color:var(--ink-soft);font-weight:700;margin-top:2px}
+  .gp-title{width:calc(100% - 50px);font:inherit;font-size:22px;font-weight:700;color:var(--ink);background:transparent;border:0;border-bottom:2px solid var(--ink);padding:2px 0;margin:2px 0 8px}
+  .gp-done{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:16px}
+  .gp-done input{width:20px;height:20px}
+  .gp-prog{margin:10px 0 14px;font-size:16px}
+  .gp-prog input[type=range]{width:100%;margin:8px 0;accent-color:var(--ink)}
+  .gp-bar{height:10px;border-radius:5px;background:#e6e3f7;overflow:hidden}
+  .gp-bar i{display:block;height:100%;background:var(--ok)}
+  .gp-add{border:2px solid var(--ink);border-radius:8px;background:var(--paper);padding:8px 16px;font-weight:700;font-size:17px;margin:4px 0 8px;cursor:pointer}
+  .gp-add:hover{background:#ece9ff}
+  .gp-note{border-left:4px solid var(--ink-soft);padding:4px 0 6px 10px;margin:10px 0;border-top:1.5px dashed var(--line)}
+  .gp-nh{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--ink-soft);font-weight:700}
+  .gp-del{border:2px solid var(--warn);background:#fff;color:var(--warn);font-size:16px;font-weight:700;line-height:1;width:28px;height:28px;border-radius:50%;padding:0;cursor:pointer}
+  .gp-del:hover{background:var(--warn);color:#fff}
+  .gp-note textarea{width:100%;font:inherit;font-size:17px;color:var(--ink);background:transparent;border:0;resize:none;overflow:hidden;min-height:76px;line-height:1.6}
+  .gp-note textarea::placeholder{color:#9a94d6}
   #scriptDash{padding:2px 2px 8px}
   #scriptDash h3{margin:0 0 6px;font-size:19px}
   #scriptDash h3.dsec{margin:16px 0 4px;font-size:17px}
@@ -236,6 +258,8 @@
     .drow{grid-template-columns:52px 1fr 84px;font-size:14px}
     .dchip{padding:6px 12px;font-size:15px}
     .dcustom input{font-size:16px}
+    .gp-title{font-size:20px}
+    .gp-del{width:36px;height:36px;font-size:18px}
     .dashmodal{padding:0}
     .dashwin{width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:10px 12px 90px}
   }
@@ -284,6 +308,12 @@
 
 <button type="button" id="dashOpen" class="dashtab" aria-label="डैशबोर्ड खोलो" title="डैशबोर्ड">📊</button>
 <button type="button" id="scriptOpen" class="dashtab stab" aria-label="स्क्रिप्ट डैशबोर्ड खोलो" title="स्क्रिप्ट डैशबोर्ड">✍</button>
+<div id="goalModal" class="dashmodal" hidden role="dialog" aria-modal="true" aria-label="गोल">
+  <div class="dashwin box">
+    <button type="button" class="dashclose" id="goalClose" aria-label="गोल का पेज बंद करो">×</button>
+    <div id="goalPage"></div>
+  </div>
+</div>
 <div id="scriptModal" class="dashmodal" hidden role="dialog" aria-modal="true" aria-label="स्क्रिप्ट डैशबोर्ड">
   <div class="dashwin box">
     <button type="button" class="dashclose" id="scriptClose" aria-label="स्क्रिप्ट डैशबोर्ड बंद करो">×</button>
@@ -339,6 +369,7 @@
   const sheetUrl=()=>{ try{ return localStorage.getItem(SKEY)||SHEET_URL; }catch(e){ return SHEET_URL; } };
 
   /* db में sync की जानकारी: upd = आख़िरी बदलाव का समय, dirty = जो Sheet में भेजना बाकी है */
+  function newId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
   function normalizeDb(){
     db.days=db.days||{}; db.goals=db.goals||{}; db.gupd=db.gupd||{};
     db.dirty=db.dirty||{}; db.dirty.d=db.dirty.d||{}; db.dirty.g=db.dirty.g||{};
@@ -348,9 +379,12 @@
       const d=db.days[k];
       if(d.upd==null){ d.upd=1; if((d.entries&&d.entries.length)||(d.targets&&d.targets.length)) db.dirty.d[k]=1; }
     });
+    let idAdded=false;
     Object.keys(db.goals).forEach(m=>{
       if(db.gupd[m]==null){ db.gupd[m]=1; if(db.goals[m].length) db.dirty.g[m]=1; }
+      db.goals[m].forEach(g=>{ if(!g.id){ g.id=newId(); idAdded=true; } });
     });
+    if(idAdded)persist(true);
   }
   function persist(quiet){
     try{ localStorage.setItem(KEY,JSON.stringify(db)); return true; }
@@ -523,20 +557,24 @@
   function renderGoals(){
     const mk=cur.slice(0,7), list=db.goals[mk]||[];
     $('goalList').innerHTML=list.map((g,i)=>
-      `<li class="${g.done?'done':''}"><input type="checkbox" data-g="${i}" ${g.done?'checked':''} aria-label="पूरा हुआ"><span>${esc(g.t)}</span><button data-gd="${i}" aria-label="लक्ष्य हटाओ">×</button></li>`
+      `<li class="${g.done?'done':''}"><input type="checkbox" data-g="${i}" ${g.done?'checked':''} aria-label="पूरा हुआ"><span class="gtxt" data-go="${i}" role="button" tabindex="0" title="दबाओ और अपने दिल की बात लिखो">${esc(g.t)}${(g.pct||(g.notes&&g.notes.length))?`<small class="gmeta">${g.pct?g.pct+'%':''}${g.pct&&g.notes&&g.notes.length?' · ':''}${g.notes&&g.notes.length?'📝'+g.notes.length:''}</small>`:''}</span><button data-gd="${i}" aria-label="लक्ष्य हटाओ">×</button></li>`
     ).join('');
   }
   $('goalList').addEventListener('change',e=>{
     const i=e.target.dataset.g; if(i==null)return;
     const mk=cur.slice(0,7); db.goals[mk][i].done=e.target.checked; save({g:mk}); renderGoals();
   });
+  $('goalList').addEventListener('keydown',e=>{
+    if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.go!=null){ e.preventDefault(); openGoal(cur.slice(0,7),e.target.dataset.go); }
+  });
   $('goalList').addEventListener('click',e=>{
+    const go=e.target.closest('[data-go]'); if(go){ openGoal(cur.slice(0,7),go.dataset.go); return; }
     const i=e.target.dataset.gd; if(i==null)return;
     db.goals[cur.slice(0,7)].splice(i,1); save({g:cur.slice(0,7)}); renderGoals();
   });
   $('goalNew').addEventListener('keydown',e=>{
     if(e.key!=='Enter')return; const v=e.target.value.trim(); if(!v)return;
-    const mk=cur.slice(0,7); (db.goals[mk]=db.goals[mk]||[]).push({t:v,done:false});
+    const mk=cur.slice(0,7); (db.goals[mk]=db.goals[mk]||[]).push({t:v,done:false,id:newId(),pct:0,notes:[]});
     e.target.value=''; save({g:mk}); renderGoals();
   });
 
@@ -699,6 +737,74 @@
   }
   $('all').addEventListener('click',e=>{ const v=e.target.closest('.vid'); if(v){ go(v.dataset.k); window.scrollTo({top:0,behavior:'smooth'}); } });
   $('toggleAll').onclick=()=>{ $('all').classList.toggle('open'); if($('all').classList.contains('open'))renderAll(); };
+  /* ---------- गोल का पेज: कहाँ तक पहुँचा + दिल की बात ---------- */
+  let gMk='', gId='';
+  const curGoal=()=>(db.goals[gMk]||[]).find(x=>x.id===gId);
+  function openGoal(mk,i){
+    const g=(db.goals[mk]||[])[i]; if(!g)return;
+    if(!g.id)g.id=newId();
+    gMk=mk; gId=g.id;
+    $('goalModal').hidden=false; document.body.style.overflow='hidden';
+    renderGoalPage(); $('goalClose').focus();
+  }
+  function closeGoal(){
+    const g=curGoal();
+    if(g&&g.notes){ const n=g.notes.length; g.notes=g.notes.filter(x=>(x.text||'').trim()); if(g.notes.length!==n)save({g:gMk}); } /* खाली नोट हटा दो */
+    $('goalModal').hidden=true; document.body.style.overflow=''; gMk=''; gId='';
+    renderGoals();
+  }
+  function renderGoalPage(){
+    const g=curGoal(); if(!g){ $('goalModal').hidden=true; document.body.style.overflow=''; return; }
+    g.notes=g.notes||[]; g.pct=g.pct||0;
+    const [yy,mm]=gMk.split('-').map(Number);
+    let h=`<div class="gp-month">🎯 ${HMON[mm-1]} ${yy} का लक्ष्य</div>`;
+    h+=`<input id="gpTitle" class="gp-title" value="${esc(g.t)}" aria-label="लक्ष्य">`;
+    h+=`<label class="gp-done"><input type="checkbox" id="gpDone" ${g.done?'checked':''}> पूरा हो गया</label>`;
+    h+=`<div class="gp-prog"><div>कहाँ तक पहुँचा: <b id="gpPct">${g.pct}%</b></div><input type="range" id="gpRange" min="0" max="100" step="5" value="${g.pct}" aria-label="कितना पूरा हुआ"><div class="gp-bar"><i id="gpBar" style="width:${g.pct}%"></i></div></div>`;
+    h+='<h3>अपने दिल की बात <small>(जो मन करे लिखो, अपने-आप सेव होती है)</small></h3>';
+    h+='<button type="button" class="gp-add" id="gpAdd">+ नई बात लिखो</button>';
+    h+=g.notes.length?g.notes.map(n=>
+      `<div class="gp-note" data-nid="${esc(n.id)}"><div class="gp-nh"><span>${pretty(n.d)} · ${fmt12(n.tm)}</span><button type="button" class="gp-del" data-nd aria-label="यह बात हटाओ">×</button></div><textarea data-nt rows="3" placeholder="आज लक्ष्य कहाँ तक पहुँचा? क्या सोच रहे हो? अपने दिल की बात लिखो...">${esc(n.text)}</textarea></div>`
+    ).join(''):'<div class="empty">अभी कुछ नहीं लिखा। ऊपर "+ नई बात लिखो" दबाओ।</div>';
+    $('goalPage').innerHTML=h;
+    $('goalPage').querySelectorAll('textarea').forEach(grow);
+  }
+  function refreshGoalModal(){
+    if($('goalModal').hidden)return;
+    const a=document.activeElement; if(a&&$('goalPage').contains(a))return;
+    renderGoalPage();
+  }
+  $('goalClose').onclick=closeGoal;
+  $('goalModal').addEventListener('click',e=>{ if(e.target===$('goalModal'))closeGoal(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('goalModal').hidden)closeGoal(); });
+  $('goalPage').addEventListener('input',e=>{
+    const g=curGoal(); if(!g)return; const t=e.target;
+    if(t.id==='gpTitle'){ g.t=t.value; save({g:gMk}); renderGoals(); }
+    else if(t.id==='gpRange'){ g.pct=+t.value; $('gpPct').textContent=g.pct+'%'; $('gpBar').style.width=g.pct+'%'; save({g:gMk}); renderGoals(); }
+    else if(t.hasAttribute('data-nt')){
+      const n=g.notes.find(x=>x.id===t.closest('.gp-note').dataset.nid); if(!n)return;
+      n.text=t.value; grow(t); save({g:gMk});
+    }
+  });
+  $('goalPage').addEventListener('change',e=>{
+    const g=curGoal(); if(!g)return;
+    if(e.target.id==='gpDone'){ g.done=e.target.checked; save({g:gMk}); renderGoals(); }
+  });
+  $('goalPage').addEventListener('click',e=>{
+    const g=curGoal(); if(!g)return;
+    if(e.target.id==='gpAdd'){
+      let first=g.notes[0];
+      if(!first||(first.text||'').trim()){ first={id:newId(),d:ymd(new Date()),tm:nowHHMM(),text:''}; g.notes.unshift(first); save({g:gMk}); renderGoalPage(); }
+      const ta=$('goalPage').querySelector('textarea[data-nt]'); if(ta)ta.focus();
+      return;
+    }
+    if(e.target.hasAttribute('data-nd')){
+      const id=e.target.closest('.gp-note').dataset.nid, n=g.notes.find(x=>x.id===id);
+      if(n&&(n.text||'').trim()&&!confirm('यह बात हटा दें?'))return;
+      g.notes=g.notes.filter(x=>x.id!==id); save({g:gMk}); renderGoalPage();
+    }
+  });
+
   /* ---------- स्क्रिप्ट डैशबोर्ड (सिर्फ़ "स्क्रिप्ट" वाली एंट्री) ---------- */
   let sRange='month', sFrom='', sTo='', sQ='';
   function inR(k,r,f,t){
@@ -828,7 +934,7 @@
     r.readAsText(f); e.target.value='';
   });
 
-  function renderAll_(){ renderHead(); renderGoals(); renderTargets(); renderEntries(); if($('all').classList.contains('open'))renderAll(); }
+  function renderAll_(){ renderHead(); renderGoals(); renderTargets(); renderEntries(); if($('all').classList.contains('open'))renderAll(); refreshGoalModal(); }
   renderAll_();
 
   /* =====================================================================
@@ -838,7 +944,7 @@
      - नेट न हो तो बदलाव कतार (dirty) में रहते हैं, नेट आते ही चले जाते हैं
      - दो डिवाइस पर एक ही दिन बदला हो तो जो बाद में बदला वही जीतेगा
      ===================================================================== */
-  let syncing=false, again=false, againFull=false, lastErr='', pushT=null;
+  let oldScript=false, syncing=false, again=false, againFull=false, lastErr='', pushT=null;
   const pending=()=>Object.keys(db.dirty.d).length+Object.keys(db.dirty.g).length;
 
   function setStat(){
@@ -848,7 +954,7 @@
     else if(syncing){ t='⏳ Sheet से सिंक हो रहा है...'; }
     else if(lastErr){ t='⚠ सिंक नहीं हुआ ('+pending()+' बदलाव बाकी) - दबाकर दोबारा कोशिश करो'; c='err'; }
     else if(pending()){ t='⏳ '+pending()+' बदलाव भेजने बाकी'; }
-    else{ t='☁ Sheet में सेव ✓'; c='ok'; }
+    else{ t='☁ Sheet में सेव ✓'+(oldScript?' (गोल के नोट के लिए Apps Script अपडेट करो)':''); c=oldScript?'':'ok'; }
     el.textContent=t; el.className='syncstat '+c; el.title=lastErr||'';
   }
 
@@ -883,9 +989,12 @@
       delete db.dirty.d[rd.date];
       if(rd.date===cur)curChanged=true; imgDays.push(rd.date);
     });
+    oldScript=!r.v; /* पुराना Apps Script गोल के नोट नहीं रखता: तब Sheet से गोल वापस नहीं लेते, ताकि लिखे नोट मिटें नहीं */
     (r.goals||[]).forEach(rg=>{
       maxU=Math.max(maxU,rg.upd);
+      if(oldScript)return;
       if((db.gupd[rg.month]||0)>=rg.upd)return;
+      (rg.goals||[]).forEach(g=>{ if(!g.id)g.id=newId(); g.notes=g.notes||[]; g.pct=g.pct||0; });
       db.goals[rg.month]=rg.goals||[]; db.gupd[rg.month]=rg.upd; delete db.dirty.g[rg.month];
       if(rg.month===cur.slice(0,7))goalsChanged=true;
     });
@@ -930,7 +1039,7 @@
     }
     for(const mk of Object.keys(db.dirty.g)){
       const stamp=db.gupd[mk];
-      await api('saveGoals',null,{month:mk,upd:stamp,goals:(db.goals[mk]||[]).map(x=>({t:x.t,done:x.done?1:0}))});
+      await api('saveGoals',null,{month:mk,upd:stamp,goals:(db.goals[mk]||[]).map(x=>({id:x.id,t:x.t,done:x.done?1:0,pct:x.pct||0,notes:(x.notes||[]).map(n=>({id:n.id,d:n.d,tm:n.tm,text:n.text}))}))});
       if(db.gupd[mk]===stamp)delete db.dirty.g[mk];
       persist(true);
     }
